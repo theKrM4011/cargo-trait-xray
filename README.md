@@ -1,7 +1,7 @@
 # `cargo-trait-xray`
 
-[![CI](https://github.com/3312keremini2011-cmd/cargo-trait-xray/actions/workflows/ci.yml/badge.svg)](https://github.com/3312keremini2011-cmd/cargo-trait-xray/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/github/v/release/3312keremini2011-cmd/cargo-trait-xray)](https://github.com/3312keremini2011-cmd/cargo-trait-xray/releases)
+[![CI](https://github.com/theKrM4011/cargo-trait-xray/actions/workflows/ci.yml/badge.svg)](https://github.com/theKrM4011/cargo-trait-xray/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/theKrM4011/cargo-trait-xray)](https://github.com/theKrM4011/cargo-trait-xray/releases)
 [![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue.svg)](LICENSE-MIT)
 
 ![cargo-trait-xray TUI demo](assets/tui-demo.svg)
@@ -73,7 +73,7 @@ cargo-trait-xray v0.1.0 — 3 error(s), 2 group(s) | 113→9 lines (90.9% smalle
 
 ### One-line installer (Linux & macOS, SHA256 verified)
 ```sh
-curl -fsSL https://raw.githubusercontent.com/3312keremini2011-cmd/cargo-trait-xray/main/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/theKrM4011/cargo-trait-xray/main/install.sh | sh
 ```
 
 ### Via `cargo-binstall`
@@ -83,14 +83,14 @@ cargo binstall cargo-trait-xray
 
 ### From source (GitHub)
 ```sh
-cargo install --git https://github.com/3312keremini2011-cmd/cargo-trait-xray
+cargo install --git https://github.com/theKrM4011/cargo-trait-xray
 ```
 
 ### Pre-built binaries
-Download Linux (`x86_64`), macOS (`arm64` / `x86_64`), or Windows (`x86_64`) archives from [GitHub Releases](https://github.com/3312keremini2011-cmd/cargo-trait-xray/releases).
+Download Linux (`x86_64`), macOS (`arm64` / `x86_64`), or Windows (`x86_64`) archives from [GitHub Releases](https://github.com/theKrM4011/cargo-trait-xray/releases).
 
 ### Homebrew Formula
-A formula is provided at [`packaging/homebrew/cargo-trait-xray.rb`](packaging/homebrew/cargo-trait-xray.rb).
+A formula template is provided at [`packaging/homebrew/cargo-trait-xray.rb`](packaging/homebrew/cargo-trait-xray.rb) (update the `sha256` fields from the release `.sha256` assets when publishing to a tap).
 
 ### Shell Completions
 ```sh

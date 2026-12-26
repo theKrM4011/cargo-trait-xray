@@ -1,7 +1,7 @@
 #!/bin/sh
 set -eu
 
-REPO="3312keremini2011-cmd/cargo-trait-xray"
+REPO="theKrM4011/cargo-trait-xray"
 BIN_NAME="cargo-trait-xray"
 INSTALL_DIR="${INSTALL_DIR:-${CARGO_HOME:-$HOME/.cargo}/bin}"
 
