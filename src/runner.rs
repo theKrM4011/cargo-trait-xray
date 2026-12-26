@@ -16,8 +16,11 @@ pub enum RunnerError {
     CargoFailed(String),
 }
 
+use crate::cli::CheckCmd;
+
 #[derive(Debug, Clone, Default)]
 pub struct CargoCheckOptions {
+    pub check_cmd: CheckCmd,
     pub manifest_path: Option<PathBuf>,
     pub packages: Vec<String>,
     pub workspace: bool,
@@ -61,7 +64,17 @@ pub fn run_cargo_check(opts: &CargoCheckOptions) -> Result<CargoCheckOutput, Run
     };
 
     let mut cmd = Command::new("cargo");
-    cmd.arg("check").arg("--message-format=json");
+    match opts.check_cmd {
+        CheckCmd::Check => {
+            cmd.arg("check").arg("--message-format=json");
+        }
+        CheckCmd::Test => {
+            cmd.arg("test").arg("--no-run").arg("--message-format=json");
+        }
+        CheckCmd::Clippy => {
+            cmd.arg("clippy").arg("--message-format=json");
+        }
+    }
 
     if let Some(mp) = &opts.manifest_path {
         cmd.arg("--manifest-path").arg(mp);

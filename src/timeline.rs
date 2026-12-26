@@ -4,7 +4,7 @@ use std::path::Path;
 
 use crate::model::{
     BorrowTimeline, DiagnosticCategory, RawDiagnostic, RawSpan, TimelineEvent, TimelineEventKind,
-    TimelineRow,
+    TimelineLane, TimelineRow,
 };
 
 pub fn build_borrow_timeline(
@@ -84,40 +84,14 @@ pub fn build_borrow_timeline(
         .find(|e| e.kind == TimelineEventKind::Conflict || e.is_primary)
         .map(|e| e.line);
 
-    // Determine active borrow span interval for visual rails
-    let rail_start = events
+    let lanes = build_lanes(&events, category, min_ev_line, max_ev_line);
+    let rail_start = lanes.first().map(|l| l.start_line).unwrap_or(min_ev_line);
+    let rail_end = lanes
         .iter()
-        .find(|e| {
-            matches!(
-                e.kind,
-                TimelineEventKind::ImmBorrowStart
-                    | TimelineEventKind::MutBorrowStart
-                    | TimelineEventKind::Decl
-                    | TimelineEventKind::Move
-            )
-        })
-        .map(|e| e.line)
-        .unwrap_or(min_ev_line);
-
-    let rail_end = events
-        .iter()
-        .rev()
-        .find(|e| {
-            matches!(
-                e.kind,
-                TimelineEventKind::BorrowUse
-                    | TimelineEventKind::Drop
-                    | TimelineEventKind::Escape
-                    | TimelineEventKind::Conflict
-            )
-        })
-        .map(|e| e.line)
+        .map(|l| l.end_line)
+        .max()
         .unwrap_or(max_ev_line)
         .max(rail_start);
-
-    let rail_is_mut = events
-        .iter()
-        .any(|e| e.line == rail_start && matches!(e.kind, TimelineEventKind::MutBorrowStart));
 
     let mut rows = Vec::new();
     for line_no in start_line..=end_line {
@@ -130,10 +104,12 @@ pub fn build_borrow_timeline(
             && !events.iter().any(|e| e.line.abs_diff(line_no) <= 1)
         {
             if rows.last().is_some_and(|r: &TimelineRow| r.source != "...") {
+                let gap_gutter = format!("⋮{}", "  ".repeat(lanes.len().max(1)));
                 rows.push(TimelineRow {
                     line: line_no,
                     source: "...".to_owned(),
-                    gutter: "⋮  ".to_owned(),
+                    gutter: gap_gutter,
+                    caret_line: None,
                     annotations: vec![],
                     is_conflict: false,
                     is_highlighted: false,
@@ -149,7 +125,8 @@ pub fn build_borrow_timeline(
             .any(|e| e.kind == TimelineEventKind::Conflict || e.is_primary);
         let is_highlighted = !line_events.is_empty();
 
-        let gutter = compute_gutter(line_no, rail_start, rail_end, rail_is_mut, is_conflict);
+        let gutter = compute_multi_lane_gutter(line_no, &lanes, is_conflict);
+        let caret_line = compute_caret_line(&source, &line_events);
         let annotations: Vec<String> = line_events
             .iter()
             .map(|e| {
@@ -166,6 +143,7 @@ pub fn build_borrow_timeline(
             line: line_no,
             source,
             gutter,
+            caret_line,
             annotations,
             is_conflict,
             is_highlighted,
@@ -186,10 +164,149 @@ pub fn build_borrow_timeline(
         start_line,
         end_line,
         conflict_line,
+        lanes,
         events,
         rows,
         window_summary,
     })
+}
+
+fn build_lanes(
+    events: &[TimelineEvent],
+    category: DiagnosticCategory,
+    min_line: usize,
+    max_line: usize,
+) -> Vec<TimelineLane> {
+    let mut lanes = Vec::new();
+    let max_lanes = 3usize;
+
+    let find_end = |start_idx: usize, start_line: usize, kind: &str| -> usize {
+        let rest = &events[start_idx + 1..];
+        if matches!(kind, "imm" | "mut" | "lifetime")
+            && let Some(last_use) = rest.iter().rev().find(|e| {
+                matches!(
+                    e.kind,
+                    TimelineEventKind::BorrowUse
+                        | TimelineEventKind::Drop
+                        | TimelineEventKind::Escape
+                ) && e.line >= start_line
+            })
+        {
+            return last_use.line.max(start_line);
+        }
+        rest.iter()
+            .find(|e| {
+                matches!(
+                    e.kind,
+                    TimelineEventKind::BorrowUse
+                        | TimelineEventKind::Drop
+                        | TimelineEventKind::Escape
+                        | TimelineEventKind::Conflict
+                ) && e.line >= start_line
+            })
+            .map(|e| e.line)
+            .unwrap_or(max_line)
+            .max(start_line)
+    };
+
+    for (idx, ev) in events.iter().enumerate() {
+        if lanes.len() >= max_lanes {
+            break;
+        }
+        let kind = match ev.kind {
+            TimelineEventKind::ImmBorrowStart => "imm",
+            TimelineEventKind::MutBorrowStart => "mut",
+            TimelineEventKind::Decl if category == DiagnosticCategory::AsyncSend => "async",
+            TimelineEventKind::Decl if category == DiagnosticCategory::Lifetime => "lifetime",
+            TimelineEventKind::Move => "move",
+            _ => continue,
+        };
+        let end_line = find_end(idx, ev.line, kind);
+        if lanes.iter().any(|l: &TimelineLane| {
+            l.kind == kind && l.start_line == ev.line && l.end_line == end_line
+        }) {
+            continue;
+        }
+        lanes.push(TimelineLane {
+            lane_id: lanes.len(),
+            kind: kind.to_owned(),
+            label: ev.label.clone(),
+            start_line: ev.line,
+            end_line,
+        });
+    }
+
+    if lanes.is_empty() {
+        let kind = match category {
+            DiagnosticCategory::AsyncSend => "async",
+            DiagnosticCategory::Lifetime => "lifetime",
+            DiagnosticCategory::OwnershipMove => "move",
+            _ => "imm",
+        };
+        lanes.push(TimelineLane {
+            lane_id: 0,
+            kind: kind.to_owned(),
+            label: "active span".to_owned(),
+            start_line: min_line,
+            end_line: max_line,
+        });
+    }
+
+    lanes
+}
+
+fn compute_multi_lane_gutter(line: usize, lanes: &[TimelineLane], is_conflict: bool) -> String {
+    let mut out = String::with_capacity(lanes.len() * 2 + 2);
+    out.push(if is_conflict { '✖' } else { ' ' });
+    for lane in lanes {
+        let (open, mid, close) = match lane.kind.as_str() {
+            "mut" => ("╔═", "║ ", "╚═"),
+            "lifetime" | "move" | "async" => ("╭─", "┆ ", "╰─"),
+            _ => ("┌─", "│ ", "└─"),
+        };
+        if lane.start_line == lane.end_line {
+            if line == lane.start_line {
+                out.push_str("● ");
+            } else {
+                out.push_str("  ");
+            }
+        } else if line == lane.start_line {
+            out.push_str(open);
+        } else if line == lane.end_line {
+            out.push_str(close);
+        } else if line > lane.start_line && line < lane.end_line {
+            out.push_str(mid);
+        } else {
+            out.push_str("  ");
+        }
+    }
+    out.push(' ');
+    out
+}
+
+fn compute_caret_line(source: &str, line_events: &[&TimelineEvent]) -> Option<String> {
+    if source.trim().is_empty() || line_events.is_empty() {
+        return None;
+    }
+    let src_len = source.chars().count();
+    let target = line_events
+        .iter()
+        .find(|e| e.is_primary || e.kind == TimelineEventKind::Conflict)
+        .or_else(|| line_events.first())?;
+    if target.column_start == 0 {
+        return None;
+    }
+    let start_col = target.column_start.saturating_sub(1).min(src_len);
+    let raw_width = target.column_end.saturating_sub(target.column_start).max(1);
+    let width = raw_width.min(src_len.saturating_sub(start_col).max(1));
+    let mut caret = String::with_capacity(start_col + width);
+    for _ in 0..start_col {
+        caret.push(' ');
+    }
+    for _ in 0..width {
+        caret.push('^');
+    }
+    Some(caret)
 }
 
 fn collect_spans(
@@ -292,51 +409,6 @@ fn classify_span_label(
         TimelineEventKind::Conflict
     } else {
         TimelineEventKind::LifetimeBound
-    }
-}
-
-fn compute_gutter(
-    line: usize,
-    start: usize,
-    end: usize,
-    is_mut: bool,
-    is_conflict: bool,
-) -> String {
-    if start == end {
-        return if is_conflict {
-            "✖  ".to_owned()
-        } else {
-            "   ".to_owned()
-        };
-    }
-    let (open, mid, close) = if is_mut {
-        ("╔═ ", "║  ", "╚═ ")
-    } else {
-        ("┌─ ", "│  ", "└─ ")
-    };
-
-    if line == start {
-        if is_conflict {
-            "✖┌ ".to_owned()
-        } else {
-            open.to_owned()
-        }
-    } else if line == end {
-        if is_conflict {
-            "✖└ ".to_owned()
-        } else {
-            close.to_owned()
-        }
-    } else if line > start && line < end {
-        if is_conflict {
-            "✖│ ".to_owned()
-        } else {
-            mid.to_owned()
-        }
-    } else if is_conflict {
-        "✖  ".to_owned()
-    } else {
-        "   ".to_owned()
     }
 }
 
@@ -491,6 +563,99 @@ mod tests {
                 .iter()
                 .any(|r| r.line == 5 && r.gutter.contains('└'))
         );
+        assert!(tl.rows.iter().any(|r| {
+            r.line == 4
+                && r.caret_line
+                    .as_deref()
+                    .is_some_and(|c| c.contains("^^^^^^^^^^"))
+        }));
+        assert_eq!(tl.lanes.len(), 1);
         assert!(tl.window_summary.contains("L3..L5"));
+    }
+
+    #[test]
+    fn builds_multi_lane_timeline_for_overlapping_borrows() {
+        let raw = RawDiagnostic {
+            message: "cannot borrow `*v` as mutable".to_owned(),
+            code: Some(RawDiagnosticCode {
+                code: "E0502".to_owned(),
+                explanation: None,
+            }),
+            level: "error".to_owned(),
+            spans: vec![
+                RawSpan {
+                    file_name: "<anon>".to_owned(),
+                    line_start: 2,
+                    line_end: 2,
+                    column_start: 13,
+                    column_end: 19,
+                    is_primary: false,
+                    text: vec![RawSpanText {
+                        text: "    let a = &v[0];".to_owned(),
+                        highlight_start: 13,
+                        highlight_end: 19,
+                    }],
+                    label: Some("immutable borrow occurs here".to_owned()),
+                    ..Default::default()
+                },
+                RawSpan {
+                    file_name: "<anon>".to_owned(),
+                    line_start: 3,
+                    line_end: 3,
+                    column_start: 13,
+                    column_end: 23,
+                    is_primary: false,
+                    text: vec![RawSpanText {
+                        text: "    let b = &mut v[1];".to_owned(),
+                        highlight_start: 13,
+                        highlight_end: 23,
+                    }],
+                    label: Some("first mutable borrow occurs here".to_owned()),
+                    ..Default::default()
+                },
+                RawSpan {
+                    file_name: "<anon>".to_owned(),
+                    line_start: 4,
+                    line_end: 4,
+                    column_start: 5,
+                    column_end: 14,
+                    is_primary: true,
+                    text: vec![RawSpanText {
+                        text: "    v.push(1);".to_owned(),
+                        highlight_start: 5,
+                        highlight_end: 14,
+                    }],
+                    label: Some("second mutable borrow occurs here".to_owned()),
+                    ..Default::default()
+                },
+                RawSpan {
+                    file_name: "<anon>".to_owned(),
+                    line_start: 5,
+                    line_end: 5,
+                    column_start: 5,
+                    column_end: 10,
+                    is_primary: false,
+                    text: vec![RawSpanText {
+                        text: "    let _ = (a, b);".to_owned(),
+                        highlight_start: 5,
+                        highlight_end: 10,
+                    }],
+                    label: Some("borrow later used here".to_owned()),
+                    ..Default::default()
+                },
+            ],
+            children: vec![],
+            rendered: None,
+        };
+
+        let tl = build_borrow_timeline(&raw, DiagnosticCategory::BorrowConflict, None).unwrap();
+        assert_eq!(tl.lanes.len(), 2);
+        assert_eq!(tl.lanes[0].kind, "imm");
+        assert_eq!(tl.lanes[1].kind, "mut");
+        assert!(
+            tl.rows
+                .iter()
+                .any(|r| r.line == 3 && r.gutter.contains('│') && r.gutter.contains('╔'))
+        );
     }
 }

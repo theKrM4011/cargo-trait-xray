@@ -117,6 +117,14 @@ pub fn render_pretty(report: &XrayReport, use_color: bool) -> String {
         if let Some(first_id) = group.diagnostic_ids.first()
             && let Some(diag) = diag_map.get(first_id.as_str())
         {
+            if let Some(ins) = &diag.framework_insight {
+                let _ = writeln!(
+                    out,
+                    "  {}Framework [{}/{}]:{} {}",
+                    p.magenta, ins.framework, ins.pattern, p.reset, ins.diagnosis
+                );
+            }
+
             if let Some(tree) = &diag.obligation_tree {
                 let _ = writeln!(out, "  {}Obligation chain:{}", p.dim, p.reset);
                 for (idx, frame) in tree.frames.iter().enumerate() {
@@ -176,6 +184,11 @@ pub fn render_pretty(report: &XrayReport, use_color: bool) -> String {
                         debug_assert_eq!(last_line, '\n');
                     }
                     let _ = writeln!(out, "{}", row.source);
+                    if let Some(caret) = &row.caret_line {
+                        let pad = 9 + row.gutter.chars().count();
+                        let _ =
+                            writeln!(out, "{}{}{}{}", " ".repeat(pad), line_color, caret, p.reset);
+                    }
                     for ann in &row.annotations {
                         let _ = writeln!(out, "         {}↳ {}{}", line_color, ann, p.reset);
                     }
@@ -307,6 +320,13 @@ pub fn render_markdown(report: &XrayReport) -> String {
         if let Some(first_id) = g.diagnostic_ids.first()
             && let Some(diag) = diag_map.get(first_id.as_str())
         {
+            if let Some(ins) = &diag.framework_insight {
+                let _ = writeln!(
+                    out,
+                    "\n**Framework insight (`{}` · `{}`):** {}",
+                    ins.framework, ins.pattern, ins.diagnosis
+                );
+            }
             if let Some(tree) = &diag.obligation_tree {
                 let _ = writeln!(out, "\n**Obligation chain:**");
                 for frame in &tree.frames {
@@ -318,6 +338,10 @@ pub fn render_markdown(report: &XrayReport) -> String {
                 let _ = writeln!(out, "```text");
                 for row in &tl.rows {
                     let _ = writeln!(out, "L{:>3} {}{}", row.line, row.gutter, row.source);
+                    if let Some(caret) = &row.caret_line {
+                        let pad = 5 + row.gutter.chars().count();
+                        let _ = writeln!(out, "{}{}", " ".repeat(pad), caret);
+                    }
                     for ann in &row.annotations {
                         let _ = writeln!(out, "     ↳ {ann}");
                     }

@@ -1,0 +1,154 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="566" viewBox="0 0 1024 566">
+<rect x="0" y="0" width="1024" height="566" rx="10" fill="#0d1117" stroke="#30363d" stroke-width="1"/>
+<rect x="0" y="0" width="1024" height="32" rx="10" fill="#161b22"/>
+<rect x="0" y="20" width="1024" height="12" fill="#161b22"/>
+<circle cx="18" cy="16" r="5.5" fill="#ff5f56"/>
+<circle cx="36" cy="16" r="5.5" fill="#ffbd2e"/>
+<circle cx="54" cy="16" r="5.5" fill="#27c93f"/>
+<text x="512" y="20" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="12" fill="#8b949e">cargo trait-xray --watch</text>
+<g font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="13.5" xml:space="preserve">
+<rect x="16.0" y="34.0" width="210.0" height="18.0" fill="#56d4dd"/>
+<rect x="730.0" y="34.0" width="58.8" height="18.0" fill="#7ee787"/>
+<rect x="24.4" y="106.0" width="336.0" height="18.0" fill="#6e7681"/>
+<rect x="24.4" y="124.0" width="336.0" height="18.0" fill="#6e7681"/>
+<text x="16.0" y="47.5" fill="#0d1117" font-weight="700"> cargo-trait-xray v0.2.0 </text>
+<text x="234.4" y="47.5" fill="#ff7b72" font-weight="700">Errors: 3</text>
+<text x="310.0" y="47.5" fill="#e6edf3"> (3 groups) │ </text>
+<text x="427.6" y="47.5" fill="#e3b341">Filter: All</text>
+<text x="520.0" y="47.5" fill="#e6edf3"> │ </text>
+<text x="545.2" y="47.5" fill="#7ee787">46→9 lines (0% saved)</text>
+<text x="730.0" y="47.5" fill="#0d1117" font-weight="700"> WATCH </text>
+<text x="16.0" y="65.5" fill="#56d4dd">┌ Root-Cause Groups ─────────────────────┐</text>
+<text x="368.8" y="65.5" fill="#6e7681">┌ src/vec.rs:4:5 ──────────────────────────────────────────────────────────┐</text>
+<text x="16.0" y="83.5" fill="#56d4dd">│</text>
+<text x="41.2" y="83.5" fill="#56d4dd" font-weight="700">[TRAIT]</text>
+<text x="100.0" y="83.5" fill="#e6edf3"> `Json&lt;Payload&gt;` does not imple</text>
+<text x="360.4" y="83.5" fill="#56d4dd">│</text>
+<text x="368.8" y="83.5" fill="#6e7681">│</text>
+<text x="377.2" y="83.5" fill="#e3b341" font-weight="700">Borrow of `*v` spans L3..L5; conflict at L4</text>
+<text x="998.8" y="83.5" fill="#6e7681">│</text>
+<text x="16.0" y="101.5" fill="#56d4dd">│</text>
+<text x="41.2" y="101.5" fill="#6e7681">  src/routes.rs:14:12</text>
+<text x="360.4" y="101.5" fill="#56d4dd">│</text>
+<text x="368.8" y="101.5" fill="#6e7681">│</text>
+<text x="998.8" y="101.5" fill="#6e7681">│</text>
+<text x="16.0" y="119.5" fill="#56d4dd">│</text>
+<text x="24.4" y="119.5" fill="#e6edf3" font-weight="700">▸ </text>
+<text x="41.2" y="119.5" fill="#ff7b72" font-weight="700">[BORROW]</text>
+<text x="108.4" y="119.5" fill="#e6edf3" font-weight="700"> cannot borrow `*v` as mutable</text>
+<text x="360.4" y="119.5" fill="#56d4dd">│</text>
+<text x="368.8" y="119.5" fill="#6e7681">│L  2 </text>
+<text x="998.8" y="119.5" fill="#6e7681">│</text>
+<text x="16.0" y="137.5" fill="#56d4dd">│</text>
+<text x="41.2" y="137.5" fill="#6e7681" font-weight="700">  src/vec.rs:4:5</text>
+<text x="360.4" y="137.5" fill="#56d4dd">│</text>
+<text x="368.8" y="137.5" fill="#6e7681">│L  3 </text>
+<text x="419.2" y="137.5" fill="#e3b341"> ┌─ </text>
+<text x="452.8" y="137.5" fill="#e6edf3">    let first = &amp;v[0];                                           </text>
+<text x="998.8" y="137.5" fill="#6e7681">│</text>
+<text x="16.0" y="155.5" fill="#56d4dd">│</text>
+<text x="41.2" y="155.5" fill="#d2a8ff" font-weight="700">[SEND]</text>
+<text x="91.6" y="155.5" fill="#e6edf3"> `guard` (`std::sync::MutexGuard</text>
+<text x="360.4" y="155.5" fill="#56d4dd">│</text>
+<text x="368.8" y="155.5" fill="#6e7681">│</text>
+<text x="377.2" y="155.5" fill="#e3b341" font-weight="700">                         ^^^^^</text>
+<text x="998.8" y="155.5" fill="#6e7681">│</text>
+<text x="16.0" y="173.5" fill="#56d4dd">│</text>
+<text x="41.2" y="173.5" fill="#6e7681">  src/worker.rs:9:5</text>
+<text x="360.4" y="173.5" fill="#56d4dd">│</text>
+<text x="368.8" y="173.5" fill="#6e7681">│</text>
+<text x="419.2" y="173.5" fill="#e3b341">↳ immutable borrow occurs here</text>
+<text x="998.8" y="173.5" fill="#6e7681">│</text>
+<text x="16.0" y="191.5" fill="#56d4dd">│</text>
+<text x="360.4" y="191.5" fill="#56d4dd">│</text>
+<text x="368.8" y="191.5" fill="#6e7681">│L  4 </text>
+<text x="419.2" y="191.5" fill="#ff7b72">✖│  </text>
+<text x="452.8" y="191.5" fill="#e6edf3">    v.push(42);                                                  </text>
+<text x="998.8" y="191.5" fill="#6e7681">│</text>
+<text x="16.0" y="209.5" fill="#56d4dd">│</text>
+<text x="360.4" y="209.5" fill="#56d4dd">│</text>
+<text x="368.8" y="209.5" fill="#6e7681">│</text>
+<text x="377.2" y="209.5" fill="#ff7b72" font-weight="700">             ^^^^^^^^^^</text>
+<text x="998.8" y="209.5" fill="#6e7681">│</text>
+<text x="16.0" y="227.5" fill="#56d4dd">│</text>
+<text x="360.4" y="227.5" fill="#56d4dd">│</text>
+<text x="368.8" y="227.5" fill="#6e7681">│</text>
+<text x="419.2" y="227.5" fill="#ff7b72">↳ ✖ mutable borrow occurs here</text>
+<text x="998.8" y="227.5" fill="#6e7681">│</text>
+<text x="16.0" y="245.5" fill="#56d4dd">│</text>
+<text x="360.4" y="245.5" fill="#56d4dd">│</text>
+<text x="368.8" y="245.5" fill="#6e7681">│L  5 </text>
+<text x="419.2" y="245.5" fill="#e3b341"> └─ </text>
+<text x="452.8" y="245.5" fill="#e6edf3">    let _ = first;                                               </text>
+<text x="998.8" y="245.5" fill="#6e7681">│</text>
+<text x="16.0" y="263.5" fill="#56d4dd">│</text>
+<text x="360.4" y="263.5" fill="#56d4dd">│</text>
+<text x="368.8" y="263.5" fill="#6e7681">└──────────────────────────────────────────────────────────────────────────┘</text>
+<text x="16.0" y="281.5" fill="#56d4dd">│</text>
+<text x="360.4" y="281.5" fill="#56d4dd">│</text>
+<text x="368.8" y="281.5" fill="#6e7681">┌──────────────────────────────────────────────────────────────────────────┐</text>
+<text x="16.0" y="299.5" fill="#56d4dd">│</text>
+<text x="360.4" y="299.5" fill="#56d4dd">│</text>
+<text x="368.8" y="299.5" fill="#6e7681">│</text>
+<text x="385.6" y="299.5" fill="#56d4dd" font-weight="700">1:Root &amp; Fixes</text>
+<text x="503.2" y="299.5" fill="#e6edf3"> │ 2:Obligation Tree │ 3:Raw rustc                         </text>
+<text x="998.8" y="299.5" fill="#6e7681">│</text>
+<text x="16.0" y="317.5" fill="#56d4dd">│</text>
+<text x="360.4" y="317.5" fill="#56d4dd">│</text>
+<text x="368.8" y="317.5" fill="#6e7681">┌──────────────────────────────────────────────────────────────────────────┐</text>
+<text x="16.0" y="335.5" fill="#56d4dd">│</text>
+<text x="360.4" y="335.5" fill="#56d4dd">│</text>
+<text x="368.8" y="335.5" fill="#6e7681">│</text>
+<text x="377.2" y="335.5" fill="#56d4dd" font-weight="700">Root cause: </text>
+<text x="478.0" y="335.5" fill="#e6edf3">cannot borrow `*v` as mutable because it is also borrowed as  </text>
+<text x="998.8" y="335.5" fill="#6e7681">│</text>
+<text x="16.0" y="353.5" fill="#56d4dd">│</text>
+<text x="360.4" y="353.5" fill="#56d4dd">│</text>
+<text x="368.8" y="353.5" fill="#6e7681">│</text>
+<text x="377.2" y="353.5" fill="#e6edf3">immutable — Borrow of `*v` spans L3..L5; conflict at L4                   </text>
+<text x="998.8" y="353.5" fill="#6e7681">│</text>
+<text x="16.0" y="371.5" fill="#56d4dd">│</text>
+<text x="360.4" y="371.5" fill="#56d4dd">│</text>
+<text x="368.8" y="371.5" fill="#6e7681">│</text>
+<text x="998.8" y="371.5" fill="#6e7681">│</text>
+<text x="16.0" y="389.5" fill="#56d4dd">│</text>
+<text x="360.4" y="389.5" fill="#56d4dd">│</text>
+<text x="368.8" y="389.5" fill="#6e7681">│</text>
+<text x="377.2" y="389.5" fill="#e6edf3" font-weight="700">Ranked fix strategies:</text>
+<text x="998.8" y="389.5" fill="#6e7681">│</text>
+<text x="16.0" y="407.5" fill="#56d4dd">│</text>
+<text x="360.4" y="407.5" fill="#56d4dd">│</text>
+<text x="368.8" y="407.5" fill="#6e7681">│</text>
+<text x="377.2" y="407.5" fill="#7ee787" font-weight="700">  [Rank 1 · idiomatic · zero-cost] </text>
+<text x="671.2" y="407.5" fill="#e6edf3">End the earlier borrow before mutating </text>
+<text x="998.8" y="407.5" fill="#6e7681">│</text>
+<text x="16.0" y="425.5" fill="#56d4dd">│</text>
+<text x="360.4" y="425.5" fill="#56d4dd">│</text>
+<text x="368.8" y="425.5" fill="#6e7681">│</text>
+<text x="377.2" y="425.5" fill="#c9d1d9">    Reorder the read/use of the immutable borrow to finish before the</text>
+<text x="998.8" y="425.5" fill="#6e7681">│</text>
+<text x="16.0" y="443.5" fill="#56d4dd">│</text>
+<text x="360.4" y="443.5" fill="#56d4dd">│</text>
+<text x="368.8" y="443.5" fill="#6e7681">│</text>
+<text x="377.2" y="443.5" fill="#c9d1d9">mutable borrow begins (NLL automatically releases it after last use).</text>
+<text x="998.8" y="443.5" fill="#6e7681">│</text>
+<text x="16.0" y="461.5" fill="#56d4dd">│</text>
+<text x="360.4" y="461.5" fill="#56d4dd">│</text>
+<text x="368.8" y="461.5" fill="#6e7681">│    Trade-off: Zero runtime cost; clearest ownership flow.</text>
+<text x="998.8" y="461.5" fill="#6e7681">│</text>
+<text x="16.0" y="479.5" fill="#56d4dd">│</text>
+<text x="360.4" y="479.5" fill="#56d4dd">│</text>
+<text x="368.8" y="479.5" fill="#6e7681">│</text>
+<text x="377.2" y="479.5" fill="#e3b341" font-weight="700">  [Rank 2 · zero-cost] </text>
+<text x="570.4" y="479.5" fill="#e6edf3">Store an index or key across the mutation          </text>
+<text x="998.8" y="479.5" fill="#6e7681">│</text>
+<text x="16.0" y="497.5" fill="#56d4dd">│</text>
+<text x="360.4" y="497.5" fill="#56d4dd">│</text>
+<text x="368.8" y="497.5" fill="#6e7681">│</text>
+<text x="377.2" y="497.5" fill="#c9d1d9">    Record the `usize` index or map key before mutating, then re-fetch the</text>
+<text x="998.8" y="497.5" fill="#6e7681">│</text>
+<text x="16.0" y="515.5" fill="#56d4dd">└────────────────────────────────────────┘</text>
+<text x="368.8" y="515.5" fill="#6e7681">└──────────────────────────────────────────────────────────────────────────┘</text>
+<text x="16.0" y="533.5" fill="#6e7681"> j/k:Move  Tab:Pane  1/2/3:Tab  [/]:Frame  o:Editor  y:Copy  f:Filter  /:Search  r:Rerun  ?:Help  q:Quit</text>
+</g>
+</svg>

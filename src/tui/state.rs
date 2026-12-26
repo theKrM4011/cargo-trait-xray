@@ -1,9 +1,10 @@
 use std::collections::HashSet;
+use std::path::PathBuf;
 
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
 use crate::analyze::CategoryFilter;
-use crate::model::{AnalyzedDiagnostic, DiagnosticGroup, XrayReport};
+use crate::model::{AnalyzedDiagnostic, DiagnosticGroup, SourceLocation, XrayReport};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ActivePane {
@@ -44,16 +45,22 @@ pub enum KeyAction {
     None,
     Quit,
     Rerun,
+    OpenEditor,
+    CopySummary,
 }
 
 #[derive(Debug, Clone)]
 pub struct TuiState {
     pub report: XrayReport,
+    pub workspace_root: Option<PathBuf>,
     pub selected_index: usize,
+    pub selected_frame_index: usize,
     pub active_pane: ActivePane,
     pub detail_tab: DetailTab,
     pub filter: CategoryFilter,
     pub grouped: bool,
+    pub watch_enabled: bool,
+    pub is_refreshing: bool,
     pub search_mode: bool,
     pub search_query: String,
     pub collapsed_nodes: HashSet<usize>,
@@ -65,13 +72,18 @@ pub struct TuiState {
 
 impl TuiState {
     pub fn new(report: XrayReport, initial_filter: CategoryFilter, grouped: bool) -> Self {
+        let workspace_root = report.workspace_root.as_ref().map(PathBuf::from);
         Self {
             report,
+            workspace_root,
             selected_index: 0,
+            selected_frame_index: 0,
             active_pane: ActivePane::List,
             detail_tab: DetailTab::RootCauseAndFixes,
             filter: initial_filter,
             grouped,
+            watch_enabled: false,
+            is_refreshing: false,
             search_mode: false,
             search_query: String::new(),
             collapsed_nodes: HashSet::new(),
@@ -83,8 +95,12 @@ impl TuiState {
     }
 
     pub fn replace_report(&mut self, report: XrayReport) {
+        if let Some(root) = &report.workspace_root {
+            self.workspace_root = Some(PathBuf::from(root));
+        }
         self.report = report;
         self.collapsed_nodes.clear();
+        self.selected_frame_index = 0;
         self.detail_scroll = 0;
         self.source_scroll = 0;
         self.clamp_selection();
@@ -167,6 +183,23 @@ impl TuiState {
         }
     }
 
+    pub fn active_source_target(&self) -> Option<(SourceLocation, Option<String>)> {
+        let diag = self.selected_diagnostic()?;
+        if self.detail_tab == DetailTab::ObligationTree
+            && let Some(tree) = &diag.obligation_tree
+            && let Some(frame) = tree.frames.get(self.selected_frame_index)
+            && let Some(loc) = &frame.location
+        {
+            return Some((
+                loc.clone(),
+                Some(format!("[{}] {}", frame.kind.label(), frame.summary)),
+            ));
+        }
+        diag.primary_location
+            .as_ref()
+            .map(|loc| (loc.clone(), None))
+    }
+
     pub fn clamp_selection(&mut self) {
         let len = self.visible_count();
         if len == 0 {
@@ -174,12 +207,27 @@ impl TuiState {
         } else if self.selected_index >= len {
             self.selected_index = len - 1;
         }
+        self.clamp_frame_selection();
+    }
+
+    fn clamp_frame_selection(&mut self) {
+        let frame_count = self
+            .selected_diagnostic()
+            .and_then(|d| d.obligation_tree.as_ref())
+            .map(|t| t.frames.len())
+            .unwrap_or(0);
+        if frame_count == 0 {
+            self.selected_frame_index = 0;
+        } else if self.selected_frame_index >= frame_count {
+            self.selected_frame_index = frame_count - 1;
+        }
     }
 
     pub fn next_item(&mut self) {
         let len = self.visible_count();
         if len > 0 {
             self.selected_index = (self.selected_index + 1) % len;
+            self.selected_frame_index = 0;
             self.detail_scroll = 0;
             self.source_scroll = 0;
             self.collapsed_nodes.clear();
@@ -194,15 +242,41 @@ impl TuiState {
             } else {
                 self.selected_index - 1
             };
+            self.selected_frame_index = 0;
             self.detail_scroll = 0;
             self.source_scroll = 0;
             self.collapsed_nodes.clear();
         }
     }
 
+    pub fn next_frame(&mut self) {
+        if let Some(diag) = self.selected_diagnostic()
+            && let Some(tree) = &diag.obligation_tree
+            && !tree.frames.is_empty()
+        {
+            self.selected_frame_index = (self.selected_frame_index + 1) % tree.frames.len();
+            self.source_scroll = 0;
+        }
+    }
+
+    pub fn prev_frame(&mut self) {
+        if let Some(diag) = self.selected_diagnostic()
+            && let Some(tree) = &diag.obligation_tree
+            && !tree.frames.is_empty()
+        {
+            self.selected_frame_index = if self.selected_frame_index == 0 {
+                tree.frames.len() - 1
+            } else {
+                self.selected_frame_index - 1
+            };
+            self.source_scroll = 0;
+        }
+    }
+
     pub fn cycle_filter(&mut self) {
         self.filter = self.filter.next();
         self.selected_index = 0;
+        self.selected_frame_index = 0;
         self.detail_scroll = 0;
         self.source_scroll = 0;
         self.status_message = Some(format!("Filter: {}", self.filter.label()));
@@ -211,6 +285,7 @@ impl TuiState {
     pub fn toggle_group(&mut self) {
         self.grouped = !self.grouped;
         self.selected_index = 0;
+        self.selected_frame_index = 0;
         self.detail_scroll = 0;
         self.status_message = Some(if self.grouped {
             "Grouping: ON".to_owned()
@@ -258,10 +333,12 @@ impl TuiState {
                 KeyCode::Backspace => {
                     self.search_query.pop();
                     self.selected_index = 0;
+                    self.selected_frame_index = 0;
                 }
                 KeyCode::Char(c) => {
                     self.search_query.push(c);
                     self.selected_index = 0;
+                    self.selected_frame_index = 0;
                 }
                 _ => {}
             }
@@ -287,6 +364,7 @@ impl TuiState {
             KeyCode::Char('2') => {
                 self.detail_tab = DetailTab::ObligationTree;
                 self.detail_scroll = 0;
+                self.clamp_frame_selection();
             }
             KeyCode::Char('3') => {
                 self.detail_tab = DetailTab::RawRustc;
@@ -294,6 +372,10 @@ impl TuiState {
             }
             KeyCode::Char('f') => self.cycle_filter(),
             KeyCode::Char('g') => self.toggle_group(),
+            KeyCode::Char('[') => self.prev_frame(),
+            KeyCode::Char(']') => self.next_frame(),
+            KeyCode::Char('o') => return KeyAction::OpenEditor,
+            KeyCode::Char('y') => return KeyAction::CopySummary,
             KeyCode::Char('/') => {
                 self.search_mode = true;
                 self.status_message = Some("Search mode (Enter confirm, Esc clear)".to_owned());
@@ -307,12 +389,24 @@ impl TuiState {
             KeyCode::Down | KeyCode::Char('j') => match self.active_pane {
                 ActivePane::List => self.next_item(),
                 ActivePane::Source => self.source_scroll = self.source_scroll.saturating_add(1),
-                ActivePane::Detail => self.detail_scroll = self.detail_scroll.saturating_add(1),
+                ActivePane::Detail => {
+                    if self.detail_tab == DetailTab::ObligationTree {
+                        self.next_frame();
+                    } else {
+                        self.detail_scroll = self.detail_scroll.saturating_add(1);
+                    }
+                }
             },
             KeyCode::Up | KeyCode::Char('k') => match self.active_pane {
                 ActivePane::List => self.prev_item(),
                 ActivePane::Source => self.source_scroll = self.source_scroll.saturating_sub(1),
-                ActivePane::Detail => self.detail_scroll = self.detail_scroll.saturating_sub(1),
+                ActivePane::Detail => {
+                    if self.detail_tab == DetailTab::ObligationTree {
+                        self.prev_frame();
+                    } else {
+                        self.detail_scroll = self.detail_scroll.saturating_sub(1);
+                    }
+                }
             },
             _ => {}
         }

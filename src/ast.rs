@@ -2,13 +2,22 @@ use std::fs;
 use std::path::Path;
 
 use syn::visit::{self, Visit};
-use syn::{Attribute, ExprAwait, ItemEnum, ItemFn, ItemImpl, ItemStruct, Meta};
+use syn::{Attribute, ExprAwait, ItemEnum, ItemFn, ItemImpl, ItemStruct, Local, Meta, Pat};
 
 use crate::model::{AstContext, SourceLocation};
 
 pub fn extract_ast_context(
     location: &SourceLocation,
     target_type: Option<&str>,
+    workspace_root: Option<&Path>,
+) -> Option<AstContext> {
+    extract_ast_context_with_binding(location, target_type, None, workspace_root)
+}
+
+pub fn extract_ast_context_with_binding(
+    location: &SourceLocation,
+    target_type: Option<&str>,
+    binding_name: Option<&str>,
     workspace_root: Option<&Path>,
 ) -> Option<AstContext> {
     if location.file.is_empty() || location.file == "<anon>" {
@@ -49,6 +58,7 @@ pub fn extract_ast_context(
             existing_derives: Vec::new(),
             target_struct_fields: Vec::new(),
             await_lines: Vec::new(),
+            binding_origin: None,
             snippet_start_line,
             snippet_lines,
         });
@@ -59,12 +69,15 @@ pub fn extract_ast_context(
     let mut visitor = ContextVisitor {
         target_line: location.line_start,
         target_type_name: simple_target,
+        binding_name: binding_name.map(ToOwned::to_owned),
+        source_lines: &all_lines,
         enclosing_item: None,
         is_async: false,
         in_enclosing_fn: false,
         existing_derives: Vec::new(),
         target_struct_fields: Vec::new(),
         await_lines: Vec::new(),
+        binding_origin: None,
     };
     visitor.visit_file(&parsed);
 
@@ -74,6 +87,7 @@ pub fn extract_ast_context(
         existing_derives: visitor.existing_derives,
         target_struct_fields: visitor.target_struct_fields,
         await_lines: visitor.await_lines,
+        binding_origin: visitor.binding_origin,
         snippet_start_line,
         snippet_lines,
     })
@@ -84,18 +98,21 @@ fn simplify_type_name(ty: &str) -> String {
     base.rsplit("::").next().unwrap_or(base).trim().to_owned()
 }
 
-struct ContextVisitor {
+struct ContextVisitor<'a> {
     target_line: usize,
     target_type_name: Option<String>,
+    binding_name: Option<String>,
+    source_lines: &'a [&'a str],
     enclosing_item: Option<String>,
     is_async: bool,
     in_enclosing_fn: bool,
     existing_derives: Vec<String>,
     target_struct_fields: Vec<String>,
     await_lines: Vec<usize>,
+    binding_origin: Option<String>,
 }
 
-impl<'ast> Visit<'ast> for ContextVisitor {
+impl<'ast, 'a> Visit<'ast> for ContextVisitor<'a> {
     fn visit_item_fn(&mut self, node: &'ast ItemFn) {
         let start = node.sig.ident.span().start().line;
         let end = node.block.brace_token.span.close().end().line;
@@ -156,6 +173,29 @@ impl<'ast> Visit<'ast> for ContextVisitor {
             self.await_lines.push(node.await_token.span.start().line);
         }
         visit::visit_expr_await(self, node);
+    }
+
+    fn visit_local(&mut self, node: &'ast Local) {
+        if self.in_enclosing_fn
+            && self.binding_origin.is_none()
+            && let Some(target_binding) = self.binding_name.as_deref()
+            && pat_matches_ident(&node.pat, target_binding)
+        {
+            let line_no = node.let_token.span.start().line;
+            if let Some(src) = self.source_lines.get(line_no.saturating_sub(1)) {
+                self.binding_origin = Some(format!("L{line_no}: {}", src.trim()));
+            }
+        }
+        visit::visit_local(self, node);
+    }
+}
+
+fn pat_matches_ident(pat: &Pat, name: &str) -> bool {
+    match pat {
+        Pat::Ident(pi) => pi.ident == name,
+        Pat::Type(pt) => pat_matches_ident(&pt.pat, name),
+        Pat::Reference(pr) => pat_matches_ident(&pr.pat, name),
+        _ => false,
     }
 }
 
@@ -233,6 +273,35 @@ async fn handle(state: AppState) {{
         assert_eq!(ctx.existing_derives, vec!["Debug", "Default"]);
         assert_eq!(ctx.target_struct_fields, vec!["count: u64"]);
         assert_eq!(ctx.await_lines, vec![9]);
+    }
+
+    #[test]
+    fn traces_binding_origin_in_async_fn() {
+        let mut f = NamedTempFile::new().unwrap();
+        writeln!(
+            f,
+            r#"
+async fn run(m: std::sync::Mutex<i32>) {{
+    let guard = m.lock().unwrap();
+    do_io().await;
+    drop(guard);
+}}
+"#
+        )
+        .unwrap();
+
+        let loc = SourceLocation {
+            file: f.path().to_string_lossy().into_owned(),
+            line_start: 4,
+            line_end: 4,
+            column_start: 5,
+            column_end: 18,
+        };
+        let ctx = extract_ast_context_with_binding(&loc, None, Some("guard"), None).unwrap();
+        assert_eq!(
+            ctx.binding_origin.as_deref(),
+            Some("L3: let guard = m.lock().unwrap();")
+        );
     }
 
     #[test]

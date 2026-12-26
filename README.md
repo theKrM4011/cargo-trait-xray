@@ -4,7 +4,9 @@
 [![Release](https://img.shields.io/github/v/release/3312keremini2011-cmd/cargo-trait-xray)](https://github.com/3312keremini2011-cmd/cargo-trait-xray/releases)
 [![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue.svg)](LICENSE-MIT)
 
-Deterministic, read-only Rust diagnostic analyzer that turns walls of nested `E0277` trait bounds, `!Send` async futures, and borrow/lifetime errors into **compressed root-cause trees**, **visual borrow timelines**, and **ranked idiomatic fix strategies** — in your terminal (`ratatui` TUI / CLI) or directly inside AI coding agents via built-in **MCP**.
+![cargo-trait-xray TUI demo](assets/tui-demo.svg)
+
+Deterministic, read-only Rust diagnostic analyzer that turns walls of nested `E0277` trait bounds, `!Send` async futures, and borrow/lifetime errors into **compressed root-cause trees**, **multi-lane visual borrow timelines**, **framework-aware diagnoses** (Axum, Tokio, Diesel, Bevy, Tower, Serde), and **ranked idiomatic fix strategies** — in your terminal (`ratatui` TUI / CLI) or directly inside AI coding agents via built-in **MCP**.
 
 - **Zero code mutation risk:** purely read-only diagnostic + AST analysis.
 - **Zero external APIs / LLMs / GPUs:** 100% deterministic local `cargo` / `rustc --message-format=json` + `syn`.
@@ -87,6 +89,16 @@ cargo install --git https://github.com/3312keremini2011-cmd/cargo-trait-xray
 ### Pre-built binaries
 Download Linux (`x86_64`), macOS (`arm64` / `x86_64`), or Windows (`x86_64`) archives from [GitHub Releases](https://github.com/3312keremini2011-cmd/cargo-trait-xray/releases).
 
+### Homebrew Formula
+A formula is provided at [`packaging/homebrew/cargo-trait-xray.rb`](packaging/homebrew/cargo-trait-xray.rb).
+
+### Shell Completions
+```sh
+cargo trait-xray completions zsh > ~/.zfunc/_cargo-trait-xray
+cargo trait-xray completions bash > ~/.local/share/bash-completion/completions/cargo-trait-xray
+cargo trait-xray completions fish > ~/.config/fish/completions/cargo-trait-xray.fish
+```
+
 ---
 
 ## Usage
@@ -108,7 +120,8 @@ cargo trait-xray --format markdown          # GitHub-flavored Markdown report
 cargo trait-xray --filter send              # all|trait|send|borrow|move|lifetime|other
 cargo trait-xray --no-group                 # disable root-cause grouping
 cargo trait-xray --warnings                 # include compiler warnings
-cargo trait-xray --watch                    # auto re-run on .rs / Cargo.toml changes
+cargo trait-xray --watch                    # live TUI watch (or CLI watch with --cli)
+cargo trait-xray --check-cmd test           # check | test | clippy
 cargo trait-xray --fail-on-error            # exit 1 on errors (CI)
 cargo trait-xray --all-targets --workspace  # forwarded to `cargo check`
 cargo trait-xray --from-json errors.json    # offline analysis of saved JSON lines
@@ -118,14 +131,17 @@ cargo check --message-format=json | cargo trait-xray --stdin
 ### TUI Keybindings
 | Key | Action |
 |---|---|
-| `j` / `k` or `↑` / `↓` | Move selection / scroll active pane |
+| `j` / `k` or `↑` / `↓` | Move selection / scroll active pane / jump frame |
+| `[` / `]` | Step through Obligation Tree frames & jump source |
 | `Tab` | Switch active pane (`List` → `Source` → `Detail`) |
 | `1` / `2` / `3` | Switch detail tab (`Root & Fixes` / `Obligation Tree` / `Raw rustc`) |
 | `Space` / `Enter` | Collapse / expand obligation tree |
+| `o` | Open active `file:line:col` in `$VISUAL` / `$EDITOR` |
+| `y` | Copy Markdown diagnostic summary to clipboard |
 | `f` | Cycle category filter |
 | `g` | Toggle root-cause grouping |
 | `/` | Live search |
-| `r` | Re-run `cargo check` live |
+| `r` | Re-run `cargo check`/`test`/`clippy` live |
 | `?` | Toggle help overlay |
 | `q` / `Esc` | Quit (or clear search) |
 

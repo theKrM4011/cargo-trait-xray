@@ -1,9 +1,10 @@
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
-use crate::ast::extract_ast_context;
+use crate::ast::extract_ast_context_with_binding;
 use crate::classifier::classify_diagnostic;
 use crate::fixes::{extract_compiler_suggestions, generate_fix_strategies};
+use crate::frameworks::detect_framework_insight;
 use crate::model::{
     AnalyzedDiagnostic, Confidence, DiagnosticCategory, SCHEMA_VERSION, TokenStats, XrayReport,
 };
@@ -112,15 +113,35 @@ pub fn analyze_json_str(input: &str, opts: &AnalyzeOptions) -> XrayReport {
         let target_ty = obligation_tree
             .as_ref()
             .and_then(|t| t.enclosing_type.as_deref().or(t.leaf_type.as_deref()));
-        let ast_context = primary_location
+        let binding_name = obligation_tree
             .as_ref()
-            .and_then(|loc| extract_ast_context(loc, target_ty, opts.workspace_root.as_deref()));
+            .and_then(|t| t.await_binding.as_deref())
+            .or_else(|| {
+                borrow_timeline
+                    .as_ref()
+                    .and_then(|tl| tl.binding.as_deref())
+            });
+        let ast_context = primary_location.as_ref().and_then(|loc| {
+            extract_ast_context_with_binding(
+                loc,
+                target_ty,
+                binding_name,
+                opts.workspace_root.as_deref(),
+            )
+        });
+        let framework_insight = detect_framework_insight(
+            raw,
+            category,
+            obligation_tree.as_ref(),
+            ast_context.as_ref(),
+        );
         let compiler_suggestions = extract_compiler_suggestions(raw);
         let fixes = generate_fix_strategies(
             raw,
             category,
             obligation_tree.as_ref(),
             ast_context.as_ref(),
+            framework_insight.as_ref(),
             &compiler_suggestions,
         );
 
@@ -185,6 +206,7 @@ pub fn analyze_json_str(input: &str, opts: &AnalyzeOptions) -> XrayReport {
             obligation_tree,
             borrow_timeline,
             ast_context,
+            framework_insight,
             compiler_suggestions,
             fixes,
             raw_rendered,

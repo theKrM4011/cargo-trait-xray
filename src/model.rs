@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
-pub const SCHEMA_VERSION: &str = "0.1.0";
+pub const SCHEMA_VERSION: &str = "0.2.0";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -289,10 +289,30 @@ pub struct TimelineEvent {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FrameworkInsight {
+    pub framework: String,
+    pub pattern: String,
+    pub diagnosis: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub hint: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TimelineLane {
+    pub lane_id: usize,
+    pub kind: String,
+    pub label: String,
+    pub start_line: usize,
+    pub end_line: usize,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TimelineRow {
     pub line: usize,
     pub source: String,
     pub gutter: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub caret_line: Option<String>,
     pub annotations: Vec<String>,
     pub is_conflict: bool,
     pub is_highlighted: bool,
@@ -307,6 +327,8 @@ pub struct BorrowTimeline {
     pub end_line: usize,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub conflict_line: Option<usize>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub lanes: Vec<TimelineLane>,
     pub events: Vec<TimelineEvent>,
     pub rows: Vec<TimelineRow>,
     pub window_summary: String,
@@ -320,6 +342,8 @@ pub struct AstContext {
     pub existing_derives: Vec<String>,
     pub target_struct_fields: Vec<String>,
     pub await_lines: Vec<usize>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub binding_origin: Option<String>,
     pub snippet_start_line: usize,
     pub snippet_lines: Vec<String>,
 }
@@ -370,6 +394,8 @@ pub struct AnalyzedDiagnostic {
     pub borrow_timeline: Option<BorrowTimeline>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub ast_context: Option<AstContext>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub framework_insight: Option<FrameworkInsight>,
     pub compiler_suggestions: Vec<CompilerSuggestion>,
     pub fixes: Vec<FixStrategy>,
     pub raw_rendered: String,

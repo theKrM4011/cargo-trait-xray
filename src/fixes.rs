@@ -1,6 +1,6 @@
 use crate::model::{
-    AstContext, CompilerSuggestion, Confidence, DiagnosticCategory, FixStrategy, ObligationTree,
-    RawDiagnostic,
+    AstContext, CompilerSuggestion, Confidence, DiagnosticCategory, FixStrategy, FrameworkInsight,
+    ObligationTree, RawDiagnostic,
 };
 
 pub fn extract_compiler_suggestions(raw: &RawDiagnostic) -> Vec<CompilerSuggestion> {
@@ -32,6 +32,7 @@ pub fn generate_fix_strategies(
     category: DiagnosticCategory,
     tree: Option<&ObligationTree>,
     ast: Option<&AstContext>,
+    framework: Option<&FrameworkInsight>,
     suggestions: &[CompilerSuggestion],
 ) -> Vec<FixStrategy> {
     let code = raw.code_str().unwrap_or("");
@@ -379,6 +380,33 @@ pub fn generate_fix_strategies(
         }
     }
 
+    if let Some(ins) = framework {
+        for f in &mut fixes {
+            if f.rank == 1 && !f.from_compiler {
+                f.rank = 2;
+            }
+        }
+        fixes.insert(
+            0,
+            FixStrategy {
+                rank: 1,
+                title: format!(
+                    "{} diagnosis ({})",
+                    ins.framework,
+                    ins.pattern.replace('_', " ")
+                ),
+                idiomatic_level: format!("{} · idiomatic", ins.framework),
+                summary: ins.diagnosis.clone(),
+                trade_off:
+                    "Framework-aware root-cause pattern matched directly from compiler proof."
+                        .to_owned(),
+                code_hint: ins.hint.clone(),
+                confidence: Confidence::Exact,
+                from_compiler: false,
+            },
+        );
+    }
+
     fixes.sort_by_key(|f| f.rank);
     fixes
 }
@@ -430,6 +458,7 @@ mod tests {
             DiagnosticCategory::OwnershipMove,
             None,
             None,
+            None,
             &suggestions,
         );
         assert_eq!(fixes[0].rank, 1);
@@ -460,8 +489,14 @@ mod tests {
             hidden_redundant_count: 0,
         };
 
-        let fixes =
-            generate_fix_strategies(&raw, DiagnosticCategory::AsyncSend, Some(&tree), None, &[]);
+        let fixes = generate_fix_strategies(
+            &raw,
+            DiagnosticCategory::AsyncSend,
+            Some(&tree),
+            None,
+            None,
+            &[],
+        );
         assert_eq!(fixes[0].rank, 1);
         assert!(fixes[0].summary.contains("`rc`"));
         assert!(fixes[1].summary.contains("Arc"));

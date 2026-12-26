@@ -88,7 +88,11 @@ pub fn bad_send() {
     assert!(d.root_cause.contains("Rc<i32>"));
     assert!(d.borrow_timeline.is_some());
     assert_eq!(d.fixes[0].rank, 1);
-    assert!(d.fixes[0].title.contains(".await"));
+    assert!(d.fixes[0].summary.contains(".await"));
+    assert_eq!(
+        d.framework_insight.as_ref().map(|i| i.framework.as_str()),
+        Some("tokio")
+    );
 }
 
 #[test]
@@ -233,7 +237,7 @@ fn cli_end_to_end_on_real_cargo_projects() {
         .unwrap();
     assert!(!json_out.status.success());
     let parsed: serde_json::Value = serde_json::from_slice(&json_out.stdout).unwrap();
-    assert_eq!(parsed["schema_version"], "0.1.0");
+    assert_eq!(parsed["schema_version"], "0.2.0");
     assert_eq!(parsed["total_errors"], 1);
     assert_eq!(parsed["diagnostics"][0]["code"], "E0502");
 

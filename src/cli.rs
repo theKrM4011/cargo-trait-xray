@@ -27,6 +27,19 @@ pub enum Commands {
         #[arg(long)]
         manifest_path: Option<PathBuf>,
     },
+    /// Generate shell completion scripts (bash, zsh, fish, powershell, elvish)
+    Completions {
+        #[arg(value_enum)]
+        shell: clap_complete::Shell,
+    },
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, ValueEnum)]
+pub enum CheckCmd {
+    #[default]
+    Check,
+    Test,
+    Clippy,
 }
 
 #[derive(Debug, Clone, Args)]
@@ -74,6 +87,10 @@ pub struct RunArgs {
     /// Watch .rs and Cargo.toml files and re-run analysis automatically
     #[arg(long)]
     pub watch: bool,
+
+    /// Cargo command to invoke when collecting JSON diagnostics
+    #[arg(long, value_enum, default_value = "check")]
+    pub check_cmd: CheckCmd,
 
     /// Path to Cargo.toml
     #[arg(long)]

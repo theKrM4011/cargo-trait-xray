@@ -39,7 +39,7 @@ fn tui_renders_wide_and_narrow_layouts_and_handles_keys() {
     let mut wide = Terminal::new(TestBackend::new(120, 40)).unwrap();
     wide.draw(|f| draw(f, &state)).unwrap();
     let screen = buffer_text(&wide);
-    assert!(screen.contains("cargo-trait-xray v0.1.0"));
+    assert!(screen.contains("cargo-trait-xray v0.2.0"));
     assert!(screen.contains("Errors: 2"));
     assert!(screen.contains("Root & Fixes"));
 
@@ -49,6 +49,22 @@ fn tui_renders_wide_and_narrow_layouts_and_handles_keys() {
     wide.draw(|f| draw(f, &state)).unwrap();
     let tree_screen = buffer_text(&wide);
     assert!(tree_screen.contains("Extractor"));
+
+    // Frame jumping via [ / ] inside Obligation Tree
+    state.handle_key_event(key(KeyCode::Char(']')));
+    assert!(state.selected_frame_index <= 1);
+    state.handle_key_event(key(KeyCode::Char('[')));
+    assert_eq!(state.selected_frame_index, 0);
+
+    // Editor & clipboard key actions
+    assert_eq!(
+        state.handle_key_event(key(KeyCode::Char('o'))),
+        KeyAction::OpenEditor
+    );
+    assert_eq!(
+        state.handle_key_event(key(KeyCode::Char('y'))),
+        KeyAction::CopySummary
+    );
 
     // Collapse tree node via Space
     state.handle_key_event(key(KeyCode::Char(' ')));

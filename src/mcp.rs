@@ -97,6 +97,7 @@ fn tool_definitions() -> Value {
                 "type": "object",
                 "properties": {
                     "path": { "type": "string", "description": "Directory or Cargo.toml path (default: current directory)" },
+                    "check_cmd": { "type": "string", "enum": ["check", "test", "clippy"], "description": "Cargo command to run (default: check)" },
                     "package": { "type": "string", "description": "Optional package name (-p)" },
                     "all_targets": { "type": "boolean", "description": "Check all targets" },
                     "tests": { "type": "boolean", "description": "Check tests" },
@@ -285,7 +286,18 @@ fn run_workspace_report(
         None => default_manifest.map(PathBuf::from),
     };
 
+    let check_cmd = match args
+        .get("check_cmd")
+        .and_then(Value::as_str)
+        .unwrap_or("check")
+    {
+        "test" => crate::cli::CheckCmd::Test,
+        "clippy" => crate::cli::CheckCmd::Clippy,
+        _ => crate::cli::CheckCmd::Check,
+    };
+
     let mut check_opts = CargoCheckOptions {
+        check_cmd,
         manifest_path,
         all_targets: args
             .get("all_targets")

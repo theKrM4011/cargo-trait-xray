@@ -5,6 +5,22 @@ All notable changes to `cargo-trait-xray` will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.0] - 2026-12-26
+
+### Added
+- **Live TUI `--watch` mode:** background file watcher and async refresh worker keep keyboard navigation responsive while re-checking on `.rs` / `Cargo.toml` edits.
+- **Obligation Tree frame jumping (`[` / `]`):** stepping through `[root]`, `[field]`, `[impl]`, `[bound]` frames live-jumps the source pane across files.
+- **Open in Editor (`o`):** launches `$VISUAL` / `$EDITOR` at exact `file:line:col` (supports VS Code, Cursor, Neovim, Vim, Helix, Zed, Nano, Emacs).
+- **Copy to Clipboard (`y`):** copies a compact Markdown diagnostic summary (with root cause, framework insight, chain/timeline, and ranked fixes) via `wl-copy`/`xclip`/`xsel`/`pbcopy`/`clip` with pure-Rust OSC 52 fallback.
+- **Framework-specific root-cause recognizers (`src/frameworks.rs`):** tailored Rank-1 diagnostics for **Axum**, **Tokio**, **Diesel**, **Bevy**, **Tower**, and **Serde**.
+- **AST binding-origin tracing:** traces `let` binding origins inside `async fn` for `!Send` values held across `.await`.
+- **Multi-lane visual borrow/lifetime timelines + caret lines (`^^^`):** parallel rails for overlapping immutable/mutable/lifetime/move/async spans.
+- **`--check-cmd check|test|clippy`:** analyze test-only compilation errors (`cargo test --no-run`) and Clippy lints alongside `cargo check` (also supported in MCP `analyze_workspace`).
+- **Shell completions (`cargo trait-xray completions bash|zsh|fish|powershell|elvish`)** via `clap_complete`.
+- **22-fixture real-world regression corpus** (`tests/fixture_corpus.rs`).
+- **Terminal SVG demo** generated directly from the real `ratatui` `TestBackend` buffer (`assets/tui-demo.svg`, `examples/render_demo_svg.rs`).
+- **Homebrew formula template** (`packaging/homebrew/cargo-trait-xray.rb`).
+
 ## [0.1.0] - 2026-12-26
 
 ### Added

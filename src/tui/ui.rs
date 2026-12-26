@@ -1,10 +1,13 @@
+use std::fs;
+use std::path::Path;
+
 use ratatui::Frame;
 use ratatui::layout::{Constraint, Direction, Layout, Rect};
 use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, Borders, Clear, List, ListItem, ListState, Paragraph, Tabs, Wrap};
 
-use crate::model::DiagnosticCategory;
+use crate::model::{DiagnosticCategory, SourceLocation};
 use crate::tui::state::{ActivePane, DetailTab, TuiState};
 
 pub fn draw(frame: &mut Frame, state: &TuiState) {
@@ -57,7 +60,7 @@ pub fn draw(frame: &mut Frame, state: &TuiState) {
 
 fn render_header(frame: &mut Frame, area: Rect, state: &TuiState) {
     let r = &state.report;
-    let text = Line::from(vec![
+    let mut spans = vec![
         Span::styled(
             format!(" cargo-trait-xray v{} ", r.schema_version),
             Style::default()
@@ -90,8 +93,27 @@ fn render_header(frame: &mut Frame, area: Rect, state: &TuiState) {
             ),
             Style::default().fg(Color::Green),
         ),
-    ]);
-    frame.render_widget(Paragraph::new(text), area);
+    ];
+
+    if state.watch_enabled {
+        spans.push(Span::raw(" "));
+        spans.push(Span::styled(
+            " WATCH ",
+            Style::default()
+                .fg(Color::Black)
+                .bg(Color::Green)
+                .add_modifier(Modifier::BOLD),
+        ));
+    }
+    if state.is_refreshing {
+        spans.push(Span::raw(" "));
+        spans.push(Span::styled(
+            "⟳ checking...",
+            Style::default().fg(Color::Yellow),
+        ));
+    }
+
+    frame.render_widget(Paragraph::new(Line::from(spans)), area);
 }
 
 fn render_list_pane(frame: &mut Frame, area: Rect, state: &TuiState) {
@@ -204,84 +226,155 @@ fn render_source_pane(frame: &mut Frame, area: Rect, state: &TuiState) {
     let mut title = " Source & Borrow Timeline ".to_owned();
 
     if let Some(diag) = state.selected_diagnostic() {
-        if let Some(loc) = &diag.primary_location {
+        // When browsing the Obligation Tree, jump the source pane to the selected frame!
+        if state.detail_tab == DetailTab::ObligationTree
+            && let Some((loc, Some(frame_label))) = state.active_source_target()
+        {
             title = format!(" {} ", loc.display_short());
-        }
-
-        if let Some(tl) = &diag.borrow_timeline {
             lines.push(Line::from(Span::styled(
-                tl.window_summary.clone(),
+                frame_label,
                 Style::default()
-                    .fg(Color::Yellow)
+                    .fg(Color::Cyan)
                     .add_modifier(Modifier::BOLD),
             )));
             lines.push(Line::from(""));
-            for row in &tl.rows {
-                let color = if row.is_conflict {
-                    Color::Red
-                } else if row.is_highlighted {
-                    Color::Yellow
-                } else {
-                    Color::Gray
-                };
-                lines.push(Line::from(vec![
-                    Span::styled(
-                        format!("L{:>3} ", row.line),
-                        Style::default().fg(Color::DarkGray),
-                    ),
-                    Span::styled(row.gutter.clone(), Style::default().fg(color)),
-                    Span::raw(row.source.clone()),
-                ]));
-                for ann in &row.annotations {
+            let snippet_rows = load_snippet_window(&loc, state.workspace_root.as_deref());
+            if !snippet_rows.is_empty() {
+                for (line_no, src) in snippet_rows {
+                    let is_target = line_no == loc.line_start;
+                    let style = if is_target {
+                        Style::default().fg(Color::Red).add_modifier(Modifier::BOLD)
+                    } else {
+                        Style::default().fg(Color::Gray)
+                    };
                     lines.push(Line::from(vec![
-                        Span::raw("     "),
-                        Span::styled(format!("↳ {ann}"), Style::default().fg(color)),
+                        Span::styled(
+                            format!("{}{:>3} │ ", if is_target { "▸" } else { " " }, line_no),
+                            style,
+                        ),
+                        Span::raw(src),
                     ]));
                 }
-            }
-        } else if let Some(ast) = &diag.ast_context {
-            if let Some(item) = &ast.enclosing_item {
-                lines.push(Line::from(Span::styled(
-                    format!(
-                        "Scope: {item}{}",
-                        if ast.is_async { " (async)" } else { "" }
-                    ),
-                    Style::default().fg(Color::Cyan),
-                )));
-            }
-            if !ast.existing_derives.is_empty() {
-                lines.push(Line::from(Span::styled(
-                    format!("Derives: #[derive({})]", ast.existing_derives.join(", ")),
-                    Style::default().fg(Color::DarkGray),
-                )));
-            }
-            lines.push(Line::from(""));
-            let primary_line = diag
-                .primary_location
+            } else if let Some(snippet) = diag
+                .obligation_tree
                 .as_ref()
-                .map(|l| l.line_start)
-                .unwrap_or(0);
-            for (idx, src) in ast.snippet_lines.iter().enumerate() {
-                let line_no = ast.snippet_start_line + idx;
-                let is_target = line_no == primary_line;
-                let style = if is_target {
-                    Style::default().fg(Color::Red).add_modifier(Modifier::BOLD)
-                } else {
-                    Style::default().fg(Color::Gray)
-                };
+                .and_then(|t| t.frames.get(state.selected_frame_index))
+                .and_then(|f| f.snippet.as_deref())
+            {
                 lines.push(Line::from(vec![
                     Span::styled(
-                        format!("{}{:>3} │ ", if is_target { "▸" } else { " " }, line_no),
-                        style,
+                        format!("▸{:>3} │ ", loc.line_start),
+                        Style::default().fg(Color::Red).add_modifier(Modifier::BOLD),
                     ),
-                    Span::raw(src.clone()),
+                    Span::raw(snippet.to_owned()),
                 ]));
             }
         } else {
-            lines.push(Line::from(Span::styled(
-                diag.title.clone(),
-                Style::default().fg(Color::Gray),
-            )));
+            if let Some(loc) = &diag.primary_location {
+                title = format!(" {} ", loc.display_short());
+            }
+
+            if let Some(tl) = &diag.borrow_timeline {
+                lines.push(Line::from(Span::styled(
+                    tl.window_summary.clone(),
+                    Style::default()
+                        .fg(Color::Yellow)
+                        .add_modifier(Modifier::BOLD),
+                )));
+                if tl.lanes.len() > 1 {
+                    let legend: Vec<String> = tl
+                        .lanes
+                        .iter()
+                        .map(|l| {
+                            format!(
+                                "L{}:{} ({}..{})",
+                                l.lane_id + 1,
+                                l.kind,
+                                l.start_line,
+                                l.end_line
+                            )
+                        })
+                        .collect();
+                    lines.push(Line::from(Span::styled(
+                        format!("Lanes: {}", legend.join("  ")),
+                        Style::default().fg(Color::DarkGray),
+                    )));
+                }
+                lines.push(Line::from(""));
+                for row in &tl.rows {
+                    let color = if row.is_conflict {
+                        Color::Red
+                    } else if row.is_highlighted {
+                        Color::Yellow
+                    } else {
+                        Color::Gray
+                    };
+                    lines.push(Line::from(vec![
+                        Span::styled(
+                            format!("L{:>3} ", row.line),
+                            Style::default().fg(Color::DarkGray),
+                        ),
+                        Span::styled(row.gutter.clone(), Style::default().fg(color)),
+                        Span::raw(row.source.clone()),
+                    ]));
+                    if let Some(caret) = &row.caret_line {
+                        let pad = 5 + row.gutter.chars().count();
+                        lines.push(Line::from(Span::styled(
+                            format!("{}{caret}", " ".repeat(pad)),
+                            Style::default().fg(color).add_modifier(Modifier::BOLD),
+                        )));
+                    }
+                    for ann in &row.annotations {
+                        lines.push(Line::from(vec![
+                            Span::raw("     "),
+                            Span::styled(format!("↳ {ann}"), Style::default().fg(color)),
+                        ]));
+                    }
+                }
+            } else if let Some(ast) = &diag.ast_context {
+                if let Some(item) = &ast.enclosing_item {
+                    lines.push(Line::from(Span::styled(
+                        format!(
+                            "Scope: {item}{}",
+                            if ast.is_async { " (async)" } else { "" }
+                        ),
+                        Style::default().fg(Color::Cyan),
+                    )));
+                }
+                if !ast.existing_derives.is_empty() {
+                    lines.push(Line::from(Span::styled(
+                        format!("Derives: #[derive({})]", ast.existing_derives.join(", ")),
+                        Style::default().fg(Color::DarkGray),
+                    )));
+                }
+                lines.push(Line::from(""));
+                let primary_line = diag
+                    .primary_location
+                    .as_ref()
+                    .map(|l| l.line_start)
+                    .unwrap_or(0);
+                for (idx, src) in ast.snippet_lines.iter().enumerate() {
+                    let line_no = ast.snippet_start_line + idx;
+                    let is_target = line_no == primary_line;
+                    let style = if is_target {
+                        Style::default().fg(Color::Red).add_modifier(Modifier::BOLD)
+                    } else {
+                        Style::default().fg(Color::Gray)
+                    };
+                    lines.push(Line::from(vec![
+                        Span::styled(
+                            format!("{}{:>3} │ ", if is_target { "▸" } else { " " }, line_no),
+                            style,
+                        ),
+                        Span::raw(src.clone()),
+                    ]));
+                }
+            } else {
+                lines.push(Line::from(Span::styled(
+                    diag.title.clone(),
+                    Style::default().fg(Color::Gray),
+                )));
+            }
         }
     } else {
         lines.push(Line::from("Select a diagnostic to inspect source context."));
@@ -345,6 +438,17 @@ fn render_detail_pane(frame: &mut Frame, area: Rect, state: &TuiState) {
                     ),
                     Span::raw(diag.root_cause.clone()),
                 ]));
+                if let Some(ins) = &diag.framework_insight {
+                    lines.push(Line::from(vec![
+                        Span::styled(
+                            format!("Framework [{} · {}]: ", ins.framework, ins.pattern),
+                            Style::default()
+                                .fg(Color::Magenta)
+                                .add_modifier(Modifier::BOLD),
+                        ),
+                        Span::raw(ins.diagnosis.clone()),
+                    ]));
+                }
                 lines.push(Line::from(""));
                 lines.push(Line::from(Span::styled(
                     "Ranked fix strategies:",
@@ -395,6 +499,8 @@ fn render_detail_pane(frame: &mut Frame, area: Rect, state: &TuiState) {
                     )));
                     if !collapsed {
                         for (idx, frame_item) in tree.frames.iter().enumerate() {
+                            let is_selected = idx == state.selected_frame_index;
+                            let marker = if is_selected { "▸" } else { " " };
                             let branch = if idx + 1 == tree.frames.len()
                                 && tree.hidden_redundant_count == 0
                             {
@@ -407,19 +513,27 @@ fn render_detail_pane(frame: &mut Frame, area: Rect, state: &TuiState) {
                                 .as_ref()
                                 .map(|l| format!(" ({}:{})", l.normalized_file(), l.line_start))
                                 .unwrap_or_default();
+                            let row_style = if is_selected {
+                                Style::default()
+                                    .bg(Color::DarkGray)
+                                    .add_modifier(Modifier::BOLD)
+                            } else {
+                                Style::default()
+                            };
                             lines.push(Line::from(vec![
+                                Span::styled(format!("{marker} {branch} "), row_style),
                                 Span::styled(
-                                    format!("  {branch} [{}] ", frame_item.kind.label()),
-                                    Style::default().fg(Color::Yellow),
+                                    format!("[{}] ", frame_item.kind.label()),
+                                    row_style.fg(Color::Yellow),
                                 ),
-                                Span::raw(frame_item.summary.clone()),
-                                Span::styled(loc, Style::default().fg(Color::DarkGray)),
+                                Span::styled(frame_item.summary.clone(), row_style),
+                                Span::styled(loc, row_style.fg(Color::Gray)),
                             ]));
                         }
                         if tree.hidden_redundant_count > 0 {
                             lines.push(Line::from(Span::styled(
                                 format!(
-                                    "  └─ ({} redundant rustc requirement(s) hidden)",
+                                    "    └─ ({} redundant rustc requirement(s) hidden)",
                                     tree.hidden_redundant_count
                                 ),
                                 Style::default().fg(Color::DarkGray),
@@ -460,6 +574,7 @@ fn render_detail_pane(frame: &mut Frame, area: Rect, state: &TuiState) {
 }
 
 fn render_footer(frame: &mut Frame, area: Rect, state: &TuiState) {
+    let hints = "j/k:Move  Tab:Pane  1/2/3:Tab  [/]:Frame  o:Editor  y:Copy  f:Filter  /:Search  r:Rerun  ?:Help  q:Quit";
     let line = if state.search_mode {
         Line::from(vec![
             Span::styled(
@@ -478,14 +593,11 @@ fn render_footer(frame: &mut Frame, area: Rect, state: &TuiState) {
     } else if let Some(msg) = &state.status_message {
         Line::from(vec![
             Span::styled(format!(" {msg} │ "), Style::default().fg(Color::Green)),
-            Span::styled(
-                "j/k:Move  Tab:Pane  1/2/3:Tab  f:Filter  /:Search  g:Group  r:Rerun  ?:Help  q:Quit",
-                Style::default().fg(Color::DarkGray),
-            ),
+            Span::styled(hints, Style::default().fg(Color::DarkGray)),
         ])
     } else {
         Line::from(Span::styled(
-            " j/k:Move  Tab:Pane  1/2/3:Tab  f:Filter  /:Search  g:Group  r:Rerun  ?:Help  q:Quit",
+            format!(" {hints}"),
             Style::default().fg(Color::DarkGray),
         ))
     };
@@ -493,7 +605,7 @@ fn render_footer(frame: &mut Frame, area: Rect, state: &TuiState) {
 }
 
 fn render_help_modal(frame: &mut Frame, area: Rect) {
-    let popup_area = centered_rect(64, 60, area);
+    let popup_area = centered_rect(68, 66, area);
     frame.render_widget(Clear, popup_area);
     let text = vec![
         Line::from(Span::styled(
@@ -503,14 +615,17 @@ fn render_help_modal(frame: &mut Frame, area: Rect) {
                 .add_modifier(Modifier::BOLD),
         )),
         Line::from(""),
-        Line::from("  j / k or ↑ / ↓   Move selection / scroll active pane"),
+        Line::from("  j / k or ↑ / ↓   Move selection / scroll active pane / jump frame"),
+        Line::from("  [ / ]            Step through Obligation Tree frames & source"),
         Line::from("  Tab              Switch active pane (List -> Source -> Detail)"),
         Line::from("  1 / 2 / 3        Switch detail tab (Root/Fixes, Tree, Raw)"),
         Line::from("  Space / Enter    Collapse/expand obligation tree"),
+        Line::from("  o                Open current file:line:col in $VISUAL / $EDITOR"),
+        Line::from("  y                Copy diagnostic Markdown summary to clipboard"),
         Line::from("  f                Cycle category filter"),
         Line::from("  g                Toggle root-cause grouping"),
         Line::from("  /                Live search"),
-        Line::from("  r                Re-run cargo check"),
+        Line::from("  r                Re-run cargo check/test/clippy"),
         Line::from("  ?                Toggle help"),
         Line::from("  q / Esc          Quit (or clear search)"),
     ];
@@ -521,6 +636,36 @@ fn render_help_modal(frame: &mut Frame, area: Rect) {
             .title(" cargo-trait-xray Help "),
     );
     frame.render_widget(p, popup_area);
+}
+
+fn load_snippet_window(
+    loc: &SourceLocation,
+    workspace_root: Option<&Path>,
+) -> Vec<(usize, String)> {
+    if loc.file.is_empty() || loc.file == "<anon>" {
+        return Vec::new();
+    }
+    let path = Path::new(&loc.file);
+    let resolved = if path.is_absolute() {
+        path.to_path_buf()
+    } else if let Some(root) = workspace_root {
+        root.join(path)
+    } else {
+        path.to_path_buf()
+    };
+    let Ok(content) = fs::read_to_string(resolved) else {
+        return Vec::new();
+    };
+    let all: Vec<&str> = content.lines().collect();
+    if all.is_empty() {
+        return Vec::new();
+    }
+    let start = loc.line_start.saturating_sub(3).max(1);
+    let end = (loc.line_end + 3).min(all.len());
+    if start > end {
+        return Vec::new();
+    }
+    (start..=end).map(|n| (n, all[n - 1].to_owned())).collect()
 }
 
 fn centered_rect(percent_x: u16, percent_y: u16, r: Rect) -> Rect {
