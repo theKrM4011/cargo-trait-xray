@@ -1,0 +1,43 @@
+[package]
+name = "cargo-trait-xray"
+version = "0.1.0"
+edition = "2024"
+description = "Deterministic Rust trait-bound root-cause compressor, borrow/lifetime visual timeline analyzer, TUI, and MCP server"
+license = "MIT OR Apache-2.0"
+readme = "README.md"
+repository = "https://github.com/3312keremini2011-cmd/cargo-trait-xray"
+documentation = "https://github.com/3312keremini2011-cmd/cargo-trait-xray#readme"
+keywords = ["rust", "cargo-subcommand", "diagnostics", "tui", "mcp"]
+categories = ["development-tools::cargo-plugins", "development-tools::debugging", "command-line-utilities"]
+exclude = [".github/"]
+
+[lib]
+name = "cargo_trait_xray"
+path = "src/lib.rs"
+
+[[bin]]
+name = "cargo-trait-xray"
+path = "src/main.rs"
+
+[package.metadata.binstall]
+pkg-url = "{ repo }/releases/download/v{ version }/{ name }-v{ version }-{ target }.tar.gz"
+bin-dir = "{ name }-v{ version }-{ target }/{ bin }{ binary-ext }"
+pkg-fmt = "tgz"
+
+[package.metadata.binstall.overrides.x86_64-pc-windows-msvc]
+pkg-url = "{ repo }/releases/download/v{ version }/{ name }-v{ version }-{ target }.zip"
+pkg-fmt = "zip"
+
+[dependencies]
+cargo_metadata = "0.19"
+clap = { version = "4", features = ["derive"] }
+proc-macro2 = { version = "1", features = ["span-locations"] }
+ratatui = "0.29"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+syn = { version = "2", features = ["full", "parsing", "visit"] }
+thiserror = "2"
+unicode-width = "0.2"
+
+[dev-dependencies]
+tempfile = "3"

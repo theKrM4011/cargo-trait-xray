@@ -1,0 +1,75 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: Build (${{ matrix.label }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - label: linux-x86_64
+            os: ubuntu-latest
+            targets: x86_64-unknown-linux-gnu
+            archive: tar.gz
+          - label: macos-universal
+            os: macos-latest
+            targets: aarch64-apple-darwin,x86_64-apple-darwin
+            archive: tar.gz
+          - label: windows-x86_64
+            os: windows-latest
+            targets: x86_64-pc-windows-msvc
+            archive: zip
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.targets }}
+      - uses: Swatinem/rust-cache@v2
+      - name: Build, package & checksum (unix)
+        if: matrix.archive == 'tar.gz'
+        shell: bash
+        run: |
+          mkdir -p dist
+          IFS=',' read -ra TARGET_LIST <<< "${{ matrix.targets }}"
+          for TARGET in "${TARGET_LIST[@]}"; do
+            cargo build --release --locked --target "$TARGET"
+            BIN="cargo-trait-xray-${{ github.ref_name }}-${TARGET}"
+            mkdir -p "dist/$BIN"
+            cp "target/${TARGET}/release/cargo-trait-xray" "dist/$BIN/"
+            cp README.md LICENSE-MIT LICENSE-APACHE "dist/$BIN/"
+            tar -C dist -czf "dist/$BIN.tar.gz" "$BIN"
+            if command -v sha256sum >/dev/null 2>&1; then
+              (cd dist && sha256sum "$BIN.tar.gz" > "$BIN.tar.gz.sha256")
+            else
+              (cd dist && shasum -a 256 "$BIN.tar.gz" > "$BIN.tar.gz.sha256")
+            fi
+          done
+      - name: Build, package & checksum (windows)
+        if: matrix.archive == 'zip'
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          $TARGET = "${{ matrix.targets }}"
+          cargo build --release --locked --target $TARGET
+          $BIN = "cargo-trait-xray-${{ github.ref_name }}-${TARGET}"
+          New-Item -ItemType Directory -Force -Path "dist/$BIN" | Out-Null
+          Copy-Item "target/${TARGET}/release/cargo-trait-xray.exe" "dist/$BIN/"
+          Copy-Item README.md, LICENSE-MIT, LICENSE-APACHE "dist/$BIN/"
+          Compress-Archive -Path "dist/$BIN" -DestinationPath "dist/$BIN.zip"
+          $HASH = (Get-FileHash -Algorithm SHA256 "dist/$BIN.zip").Hash.ToLower()
+          "$HASH  $BIN.zip" | Out-File -FilePath "dist/$BIN.zip.sha256" -Encoding ascii
+      - uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: |
+            dist/*.${{ matrix.archive }}
+            dist/*.${{ matrix.archive }}.sha256
